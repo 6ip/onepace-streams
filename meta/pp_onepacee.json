@@ -6065,6 +6065,16 @@
                 "season": 32,
                 "episode": 63,
                 "id": "WA_63",
+                "title": "The Ham",
+                "released": "2026-11-23T14:15:00.000Z",
+                "firstAired": "2026-11-23T14:15:00.000Z",
+                "thumbnail": "https://images.weserv.nl/?url=cdn.jsdelivr.net/gh/6ip/onepace-assets-prm@main/public/poster-s/poster-s32.jpg&w=1280&h=720&fit=cover&a=center",
+                "runtime": "33"
+            },
+            {
+                "season": 32,
+                "episode": 64,
+                "id": "WA_64",
                 "title": "Unreleased",
                 "thumbnail": "https://images.weserv.nl/?url=cdn.jsdelivr.net/gh/6ip/onepace-assets-prm@main/public/poster-s/poster-s32.jpg&w=1280&h=720&fit=cover&a=center"
             },
