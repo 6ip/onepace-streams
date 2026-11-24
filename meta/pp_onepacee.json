@@ -6068,8 +6068,9 @@
                 "title": "The Ham",
                 "released": "2026-11-23T14:15:00.000Z",
                 "firstAired": "2026-11-23T14:15:00.000Z",
-                "thumbnail": "https://images.weserv.nl/?url=cdn.jsdelivr.net/gh/6ip/onepace-assets-prm@main/public/poster-s/poster-s32.jpg&w=1280&h=720&fit=cover&a=center",
-                "runtime": "33"
+                "thumbnail": "https://image.tmdb.org/t/p/w780/kt4HsQ0bYqKO5NZ9Pn7OPQTCEq5.jpg",
+                "runtime": "33",
+                "rating": "8.1"
             },
             {
                 "season": 32,
