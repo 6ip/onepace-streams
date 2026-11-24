@@ -17,22 +17,11 @@
                 "season": 1,
                 "episode": 1,
                 "id": "pp_COMPLETE_ONIG1",
-                "title": "WATCH One Pace [01 to 62]!",
+                "title": "WATCH One Pace [01 to 63]!",
                 "thumbnail": "https://cdn.jsdelivr.net/gh/6ip/onepace-assets-prm@main/public/thumbnails/COMPLETE.jpg",
-                "description": "Wano episodes 01 to 62 are in One Pace. Watch them there first, then come back here and continue with episode 29, `A Lifelong Ham Actor`",
-                "overview": "Wano episodes 01 to 62 are in One Pace. Watch them there first, then come back here and continue with episode 29, `A Lifelong Ham Actor`",
+                "description": "Wano episodes 01 to 63 are in One Pace. Watch them there first, then come back here and continue with episode 30",
+                "overview": "Wano episodes 01 to 63 are in One Pace. Watch them there first, then come back here and continue with episode 30",
                 "seasonPoster": "https://cdn.jsdelivr.net/gh/6ip/onepace-assets-prm@main/public/poster-s/poster-s32.jpg"
-            },
-            {
-                "season": 1,
-                "episode": 29,
-                "id": "ONIG_29",
-                "title": "A Lifelong Ham Actor",
-                "thumbnail": "https://image.tmdb.org/t/p/w780/kt4HsQ0bYqKO5NZ9Pn7OPQTCEq5.jpg",
-                "released": "2023-08-28T14:15:00.000Z",
-                "firstAired": "2023-08-28T14:15:00.000Z",
-                "runtime": "35",
-                "rating": "8.1"
             },
             {
                 "season": 1,

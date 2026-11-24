@@ -2802,21 +2802,10 @@
                 "season": 32,
                 "episode": 31,
                 "id": "pp_COMPLETE_WA2",
-                "title": "WATCH One Pace [31 to 62]!",
-                "description": "Episodes 31 to 62 are in One Pace. Watch them there, then come back here and continue with episode 71.",
-                "overview": "Episodes 31 to 62 are in One Pace. Watch them there, then come back here and continue with episode 71.",
+                "title": "WATCH One Pace [31 to 63]!",
+                "description": "Episodes 31 to 63 are in One Pace. Watch them there, then come back here and continue with episode 72.",
+                "overview": "Episodes 31 to 63 are in One Pace. Watch them there, then come back here and continue with episode 72.",
                 "thumbnail": "https://cdn.jsdelivr.net/gh/6ip/onepace-assets-prm@main/public/thumbnails/COMPLETE.jpg"
-            },
-            {
-                "season": 32,
-                "episode": 71,
-                "id": "MUHN_WA_71",
-                "title": "A Lifelong Ham Actor",
-                "description": "",
-                "overview": "",
-                "thumbnail": "https://image.tmdb.org/t/p/w780/kt4HsQ0bYqKO5NZ9Pn7OPQTCEq5.jpg",
-                "runtime": "36",
-                "rating": "8.1"
             },
             {
                 "season": 32,
