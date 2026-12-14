@@ -78,6 +78,35 @@ def parse_episode_label(label):
     return episode_token(nums[-1]), is_forward
 
 
+_RANGE_RE = re.compile(r"(\d+)\s*[-‐-―]\s*(\d+)")
+
+
+def parse_forward_range(raw):
+    """'Ch. 1016-1058' -> (1016, 1058). None when absent, partial or reversed."""
+    match = _RANGE_RE.search(str(raw or ""))
+    if not match:
+        return None
+    start, end = int(match.group(1)), int(match.group(2))
+    return (start, end) if start <= end else None
+
+
+def forward_overview(chapters, episodes):
+    """What to continue with until an unreleased episode arrives, or None."""
+    chapter_range = parse_forward_range(chapters)
+    episode_range = parse_forward_range(episodes)
+    if not chapter_range and not episode_range:
+        return None
+
+    options = []
+    if chapter_range:
+        options.append(f"the manga (chapters {chapter_range[0]}-{chapter_range[1]})")
+    if episode_range:
+        options.append(f"the original anime (episodes {episode_range[0]}-{episode_range[1]})")
+
+    return ("Not released yet. In the meantime, you can continue with "
+            + " or ".join(options) + ".")
+
+
 # Fixed time-of-day appended to every episode's air date.
 RELEASE_TIME_SUFFIX = "T14:15:00.000Z"
 
@@ -290,12 +319,16 @@ def parse_arc_sheet(rows, prefix, season):
     if ep_col is None:
         return []
 
-    # Locate the optional "Release Date" column in the same header row.
-    release_col = None
+    # Locate the optional columns in the same header row.
+    release_col = chapters_col = episodes_col = None
     for j, c in enumerate(rows[header_idx]):
-        if c and str(c).strip().lower() == "release date":
+        name = str(c).strip().lower() if c else ""
+        if name == "release date":
             release_col = j
-            break
+        elif name == "chapters":
+            chapters_col = j
+        elif name == "episodes":
+            episodes_col = j
 
     videos, seen = [], set()
     for row in rows[header_idx + 1:]:
@@ -322,7 +355,11 @@ def parse_arc_sheet(rows, prefix, season):
                 video["released"] = iso
                 video["firstAired"] = iso
         if is_forward:
-            video["_forward"] = True   # temporary flag, removed during the first pass
+            video["_forward"] = True
+            if chapters_col is not None and chapters_col < len(row):
+                video["_fwd_chapters"] = row[chapters_col]
+            if episodes_col is not None and episodes_col < len(row):
+                video["_fwd_episodes"] = row[episodes_col]
         videos.append(video)
     # Slots are positions, not labels: 1.5 is a valid id but not a valid slot,
     # and this also lifts a "00"-based arc off episode 0, which Stremio hides.
@@ -690,7 +727,8 @@ def main():
         # Title priority:
         #   forward (unreleased) episodes  -> always "Unreleased"
         #   released episodes -> title.properties > descriptions-sheet title_en > custom_names > spreadsheet label
-        if video.pop("_forward", False):
+        is_forward = video.get("_forward", False)
+        if is_forward:
             video["title"] = "Unreleased"
         elif vid_id in titles_map:
             video["title"] = titles_map[vid_id]
@@ -715,15 +753,23 @@ def main():
         clean_vid_title = video.get("title", "").replace('\\"', "'").replace('"', "'")
         
         forced = forced_overview(specials_by_id.get(vid_id))
+        forward_note = forward_overview(
+            video.get("_fwd_chapters"), video.get("_fwd_episodes")
+        ) if is_forward else None
+
         if forced:
             video["description"] = forced
             video["overview"] = forced
+            desc_count += 1
+        elif forward_note:
+            video["description"] = forward_note
+            video["overview"] = forward_note
             desc_count += 1
         elif vid_id in descriptions_map:
             video["description"] = descriptions_map[vid_id]
             video["overview"] = descriptions_map[vid_id]
             desc_count += 1
-        elif clean_vid_title in title_to_desc:
+        elif clean_vid_title in title_to_desc and not is_forward:
             video["description"] = title_to_desc[clean_vid_title]
             video["overview"] = title_to_desc[clean_vid_title]
             desc_count += 1
@@ -731,6 +777,9 @@ def main():
             video["description"] = custom_overviews[vid_id]
             video["overview"] = custom_overviews[vid_id]
             desc_count += 1
+
+        for temp_key in ("_forward", "_fwd_chapters", "_fwd_episodes"):
+            video.pop(temp_key, None)
 
         if vid_id in specials_by_id:
             special_videos_extracted.append(video)
