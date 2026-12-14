@@ -10,18 +10,16 @@ import os
 import sys
 from io import StringIO
 
-# --- Configuration ---
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 OUTPUT_JSON = os.path.join(BASE_DIR, 'meta', 'pp_onepacee.json')
 
-# --- Load Central Config ---
 CONFIG_PATH = os.path.join(BASE_DIR, 'config.json')
 with open(CONFIG_PATH, 'r', encoding='utf-8') as f:
     CONFIG = json.load(f)
 ARC_PREFIXES = CONFIG["ARC_MAP"]
 TOTAL_SEASONS = CONFIG["TOTAL_SEASONS"]
 
-# --- Spreadsheet source (must come AFTER CONFIG is loaded) ---
+# Must come after CONFIG is loaded.
 EPISODE_SHEET_ID = CONFIG.get("EPISODE_SHEET_ID", "1HQRMJgu_zArp-sLnvFMDzOyjdsht87eFLECxMK858lA")
 EPISODE_XLSX_URL = f"https://docs.google.com/spreadsheets/d/{EPISODE_SHEET_ID}/export?format=xlsx"
 OVERVIEW_SHEET   = "Arc Overview"
@@ -107,7 +105,6 @@ def forward_overview(chapters, episodes):
             + " or ".join(options) + ".")
 
 
-# Fixed time-of-day appended to every episode's air date.
 RELEASE_TIME_SUFFIX = "T14:15:00.000Z"
 
 
@@ -122,7 +119,7 @@ def to_iso_release(raw):
     """
     if raw is None:
         return None
-    if isinstance(raw, datetime.date):  # covers date and datetime cells
+    if isinstance(raw, datetime.date):
         y, mo, d = raw.year, raw.month, raw.day
     else:
         m = re.fullmatch(r"\s*(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})\s*", str(raw))
@@ -130,7 +127,7 @@ def to_iso_release(raw):
             return None
         y, mo, d = (int(x) for x in m.groups())
     try:
-        datetime.date(y, mo, d)  # reject impossible dates (e.g. month 13)
+        datetime.date(y, mo, d)
     except ValueError:
         return None
     return f"{y:04d}-{mo:02d}-{d:02d}{RELEASE_TIME_SUFFIX}"
@@ -182,7 +179,6 @@ def build_runtime_index():
                     streams = json.load(f).get("streams") or []
             except (OSError, ValueError):
                 continue
-            # Variant cuts run longer; the standard one is what plays by default.
             picks = [s for s in streams if not VARIANT_CUT.search(s.get("releaseName") or "")] or streams
             mins = runtime_minutes(picks[0]) if picks else None
             if mins:
@@ -319,7 +315,6 @@ def parse_arc_sheet(rows, prefix, season):
     if ep_col is None:
         return []
 
-    # Locate the optional columns in the same header row.
     release_col = chapters_col = episodes_col = None
     for j, c in enumerate(rows[header_idx]):
         name = str(c).strip().lower() if c else ""
@@ -348,7 +343,6 @@ def parse_arc_sheet(rows, prefix, season):
             "id": vid_id,
             "title": "Unreleased" if is_forward else str(row[ep_col]).strip(),
         }
-        # Air date from the spreadsheet (skip 'Forward'/unreleased rows).
         if not is_forward and release_col is not None and release_col < len(row):
             iso = to_iso_release(row[release_col])
             if iso:
@@ -361,8 +355,7 @@ def parse_arc_sheet(rows, prefix, season):
             if episodes_col is not None and episodes_col < len(row):
                 video["_fwd_episodes"] = row[episodes_col]
         videos.append(video)
-    # Slots are positions, not labels: 1.5 is a valid id but not a valid slot,
-    # and this also lifts a "00"-based arc off episode 0, which Stremio hides.
+    # Slots are positions, not labels: 1.5 is an id, never a slot.
     videos.sort(key=lambda v: float(v["episode"]))
     for slot, video in enumerate(videos, 1):
         video["episode"] = slot
@@ -373,7 +366,6 @@ def parse_arc_sheet(rows, prefix, season):
 def build_base_data_from_spreadsheet(arc_map):
     """Replaces the fedew04 JSON: builds meta/videos straight from the official spreadsheet."""
     local_path = os.path.join(BASE_DIR, "one_pace.xlsx")
-    # A hint, not a promise: without the file we still download it.
     if "--reuse-spreadsheet" in sys.argv and os.path.exists(local_path):
         print(f"Reusing {local_path} from this run.\n")
     elif not download_excel_file(EPISODE_XLSX_URL, local_path):
@@ -397,8 +389,6 @@ def build_base_data_from_spreadsheet(arc_map):
             print(f"   [!] No ARC_MAP entry for tab '{name}' - skipping.")
             continue
 
-        # Capture air dates from every prefixed tab (even cover-story tabs with
-        # no season) so specials can resolve their date by label.
         for lbl, iso in collect_release_dates(rows).items():
             release_by_label.setdefault(lbl, iso)
 
@@ -458,13 +448,11 @@ def get_titles_from_properties(config_arc_map, max_retries=3):
 
         key, title = line.split("=", 1)
         
-        # Clean the title: Strip whitespace and replace all double quotes with single quotes
         title = title.strip().replace('\\"', "'").replace('"', "'")
         
         if not title: 
             continue
 
-        # e.g., "specials_04": "One Piece Fan Letter"
         original_key = key.rsplit(".", 1)[0]
         key_to_title[original_key] = title 
 
@@ -502,10 +490,9 @@ def main():
         print(f"Failed to download spreadsheet: {e}")
         return
 
-    # Build description dictionaries
     descriptions_map = {}
-    title_to_desc = {}   # Fallback map based on exact English Title
-    title_en_map = {}    # video_id -> official English title from the descriptions sheet
+    title_to_desc = {}
+    title_en_map = {}
 
     reader = csv.DictReader(StringIO(csv_content))
     for row in reader:
@@ -514,7 +501,6 @@ def main():
         title_en = row.get("title_en", "").strip()
         desc = row.get("description_en", "").strip()
 
-        # Resolve this row's video_id once (used for both the title and description maps)
         row_video_id = None
         if arc_title and arc_part:
             clean_arc = clean_string(arc_title)
@@ -526,19 +512,16 @@ def main():
                     arc_part_str = arc_part
                 row_video_id = f"{matched_prefix}_{arc_part_str}"
 
-        # Title map: capture title_en even when this row has no description
         if row_video_id and title_en:
             title_en_map[row_video_id] = title_en
 
         if not desc:
             continue
 
-        # 1. Save by EXACT title (cleaning quotes to match properties file)
         if title_en:
             clean_title_en = title_en.replace('\\"', "'").replace('"', "'")
             title_to_desc[clean_title_en] = desc
 
-        # 2. Save by ID mapping
         if row_video_id:
             descriptions_map[row_video_id] = desc
 
@@ -546,7 +529,6 @@ def main():
     try:
         titles_map, key_to_title = get_titles_from_properties(ARC_PREFIXES)
     except Exception as e:
-        # Without these, every episode falls back to a spreadsheet label.
         print(f"Failed to fetch properties: {e}")
         sys.exit(1)
 
@@ -558,10 +540,7 @@ def main():
         with open(SPECIALS_PATH, 'r', encoding='utf-8') as f:
             specials_config = json.load(f)
 
-        # Pull out optional custom-name overrides BEFORE iterating specials,
-        # so the loop below only sees real special entries (each with an "id").
-        # A custom_names value is either a plain title string, or an object
-        # {"title": ..., "overview": ...} to also set a description.
+        # Must pop before the loop; the loop expects only real specials.
         for cid, cval in specials_config.pop("custom_names", {}).items():
             if isinstance(cval, dict):
                 if cval.get("title"):
@@ -575,8 +554,7 @@ def main():
         specials_by_id = {}
         for spec_key, spec_val in specials_config.items():
             vid_id = spec_val["id"]
-            # The key is the link to upstream title.properties. "sheet_key" lets an
-            # entry be named freely here and still take its title from upstream.
+            # Renaming this key silently repoints the title upstream.
             spec_val["original_key"] = spec_val.get("sheet_key", spec_key)
             specials_by_id[vid_id] = spec_val
 
@@ -614,7 +592,6 @@ def main():
     print("5. Applying transformations, titles, and injecting specials...")
     meta = data.get("meta", {})
     
-    # Static Data Injection
     meta.update({
         "id": "pp_onepacee",
         "poster": "https://cdn.jsdelivr.net/gh/6ip/onepace-assets-prm@main/public/poster.jpg",
@@ -657,7 +634,6 @@ def main():
                 {"name": "Eiichirô Oda", "character": "Original Manga", "photo": "https://media.themoviedb.org/t/p/w132_and_h132_face/4YkEwEiz0E7EKYZzW8Fy4EGTITO.jpg"}
             ]
         },
-        # Lets Stremio show TBA on episodes that have no release date yet.
         "behaviorHints": {"hasScheduledVideos": True}
     })
     
@@ -682,7 +658,6 @@ def main():
         {"name": "Katsuhisa Hōki", "category": "Cast", "url": "stremio:///search?search=Katsuhisa%20H%C5%8Dki"}
     ]
 
-    # Apps that read `name` (AIOStreams, Jellyfin clients) show the arc instead of "Season N".
     season_names = {0: "Specials", **data.pop("season_names", {})}
     season_overviews = {}
     renamed = []
@@ -691,7 +666,6 @@ def main():
             print(f"   [!] season_overviews.json: ignoring key '{key}'")
             continue
         num = int(key)
-        # The file's arc wins; the spreadsheet still names anything it leaves out.
         arc = (entry.get("arc") or "").strip()
         text = (entry.get("overview") or "").strip()
         if arc:
@@ -717,16 +691,12 @@ def main():
     normal_videos = []
     special_videos_extracted = []
 
-    # FIRST PASS: Clean IDs, override titles, set descriptions, filter configured specials
     for video in meta.get("videos", []):
         vid_id = video.get("id", "")
         if not str(vid_id).startswith("pp_"):
             vid_id = f"{vid_id}"
             video["id"] = vid_id
             
-        # Title priority:
-        #   forward (unreleased) episodes  -> always "Unreleased"
-        #   released episodes -> title.properties > descriptions-sheet title_en > custom_names > spreadsheet label
         is_forward = video.get("_forward", False)
         if is_forward:
             video["title"] = "Unreleased"
@@ -736,11 +706,9 @@ def main():
             video["title"] = title_en_map[vid_id]
         elif vid_id in custom_titles:
             video["title"] = custom_titles[vid_id]
-        # else: keep the builder's fallback label (e.g. "Long Ring Long Land 00")
 
         season_num = video.get("season")
         
-        # --- Thumbnail priority (normal videos) ---
         if vid_id in thumbnails_map:
             video["thumbnail"] = thumbnails_map[vid_id]
         elif season_num and 1 <= season_num <= TOTAL_SEASONS:
@@ -749,7 +717,6 @@ def main():
         else:
             video["thumbnail"] = "https://image.tmdb.org/t/p/w500/iN5LKyvyWUWwqbjaQfKFXoo8mch.jpg"
 
-        # Inject Descriptions (Try ID map first, then Title map)
         clean_vid_title = video.get("title", "").replace('\\"', "'").replace('"', "'")
         
         forced = forced_overview(specials_by_id.get(vid_id))
@@ -786,7 +753,6 @@ def main():
         else:
             normal_videos.append(video)
 
-    # CONFIGURED SPECIALS: Create any missing specials defined in specials.json
     found_spec_ids = {v["id"] for v in special_videos_extracted}
     processed_original_keys = set()
     
@@ -796,9 +762,6 @@ def main():
         
         if spec_id not in found_spec_ids:
             spec_title = spec_val.get("custom_title", key_to_title.get(orig_key, "Special Episode"))
-            # Try ID, then Title fallback, then custom_overview from specials.json.
-            # "force_overview": true puts custom_overview first instead, for a special
-            # whose title collides with an unrelated row in the descriptions sheet.
             desc = forced_overview(spec_val) or (
                 descriptions_map.get(spec_id) or title_to_desc.get(spec_title)
                 or spec_val.get("custom_overview", ""))
@@ -814,8 +777,6 @@ def main():
             }
             special_videos_extracted.append(new_special)
 
-    # UNCONFIGURED SPECIALS AUTO-CATCHER
-    # Finds any special in title.properties not mentioned in specials.json and auto-adds to Season 0
     all_property_keys = key_to_title.keys()
     for prop_key in all_property_keys:
         if prop_key.startswith("specials_") and prop_key not in processed_original_keys:
@@ -823,7 +784,6 @@ def main():
             fallback_id = f"{raw_prefix.upper()}_{episode_token(raw_ep)}"
             spec_title = key_to_title[prop_key]
             
-            # Fetch description strictly by exact title matching
             desc = title_to_desc.get(spec_title, "")
             if desc:
                 desc_count += 1
@@ -833,17 +793,15 @@ def main():
                 "title": f"[Special] {spec_title}",
                 "description": desc,
                 "overview": desc,
-                "season": 0, # Send unconfigured straight to Season 0
+                "season": 0,
                 "episode": int(float(raw_ep)),
                 "thumbnail": thumbnails_map.get(fallback_id, "https://image.tmdb.org/t/p/w500/iN5LKyvyWUWwqbjaQfKFXoo8mch.jpg"),
             }
             normal_videos.append(unconfigured_special)
 
-    # SECOND PASS: Re-inject the configured specials at the end of their assigned seasons
     for spec_vid in special_videos_extracted:
         vid_id = spec_vid["id"]
         target_season = specials_by_id[vid_id]["season"]
-        # Optional: a special without one keeps its plain title.
         title_prefix = specials_by_id[vid_id].get("title_start", "")
         custom_thumb = specials_by_id[vid_id].get("thum")
 
@@ -853,11 +811,6 @@ def main():
 
         spec_vid["season"] = target_season
 
-        # Air date, in priority:
-        #   1) explicit "released" in specials.json (date or full ISO)
-        #   2) "release_label" -> the exact spreadsheet row's date
-        #   3) auto: the special's own title matches a spreadsheet row label
-        #      (covers cover-story specials whose title == the sheet label)
         rel = normalize_released(specials_by_id[vid_id].get("released"))
         if not rel:
             label_hint = specials_by_id[vid_id].get("release_label")
@@ -869,35 +822,27 @@ def main():
             spec_vid["released"] = rel
             spec_vid["firstAired"] = rel
 
-        # --- 4-tier thumbnail priority (specials) ---
         if vid_id in thumbnails_map:
-            # Priority 1: Custom thumbnail from thumbnails.json
             spec_vid["thumbnail"] = thumbnails_map[vid_id]
         elif custom_thumb:
-            # Priority 2: Custom thumbnail from specials.json
             spec_vid["thumbnail"] = custom_thumb
         elif 1 <= target_season <= TOTAL_SEASONS:
-            # Priority 3: Season-specific poster
             s_padded = str(target_season).zfill(2)
             spec_vid["thumbnail"] = f"https://images.weserv.nl/?url=cdn.jsdelivr.net/gh/6ip/onepace-assets-prm@main/public/poster-s/poster-s{s_padded}.jpg&w=1280&h=720&fit=cover&a=center"
         else:
-            # Priority 4: Fallback TMDB background
             spec_vid["thumbnail"] = "https://image.tmdb.org/t/p/w500/iN5LKyvyWUWwqbjaQfKFXoo8mch.jpg"
 
-        # Apply custom_overview if no description was set from the spreadsheet
         custom_overview = specials_by_id[vid_id].get("custom_overview")
         if custom_overview and not spec_vid.get("description"):
             spec_vid["description"] = custom_overview
             spec_vid["overview"] = custom_overview
 
-        # Find the max episode number currently existing in the target season
         episodes_in_target = [v.get("episode", 0) for v in normal_videos if v.get("season") == target_season]
         highest_ep = max(episodes_in_target) if episodes_in_target else 0
 
         spec_vid["episode"] = highest_ep + 1
         normal_videos.append(spec_vid)
 
-    # Final Sort to ensure the UI looks clean
     normal_videos.sort(key=lambda x: (x.get("season", 0), x.get("episode", 0)))
     meta["videos"] = normal_videos
 
@@ -911,7 +856,6 @@ def main():
         if mins:
             video["runtime"] = str(mins)
             runtime_count += 1
-        # ratings.json is keyed by the exact meta id, so no prefix juggling here.
         if ratings_map.get(vid_id):
             video["rating"] = ratings_map[vid_id]
             rating_count += 1

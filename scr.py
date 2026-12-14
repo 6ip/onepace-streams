@@ -14,7 +14,6 @@ SHEET_EXPORT_URL = "https://docs.google.com/spreadsheets/d/1HQRMJgu_zArp-sLnvFMD
 LOCAL_EXCEL_FILE = "one_pace.xlsx"
 TRACKER_FILE = "tracker.json"
 
-# --- Load Central Config ---
 try:
     with open('config.json', 'r', encoding='utf-8') as f:
         CONFIG = json.load(f)
@@ -24,8 +23,7 @@ except (FileNotFoundError, json.JSONDecodeError) as e:
 PREFIX_MAP = CONFIG["ARC_MAP"]
 ALIASES = CONFIG.get("ALIASES", {})
 
-# Release feeds, tried in order until one answers. onepace.net's own feed is
-# richer, but Cloudflare challenges GitHub's runners, so the tracker leads here.
+# Tracker leads: Cloudflare challenges GitHub's runners on onepace.net.
 RELEASE_FEEDS = CONFIG.get("RELEASE_FEEDS", [
     "https://nyaa.si/?page=rss&q=%5BOne+Pace%5D&c=0_0&f=0",
 ])
@@ -44,7 +42,6 @@ def duration_seconds(length):
     return int(hours or 0) * 3600 + int(minutes) * 60 + int(secs)
 
 
-# Global caches to prevent spamming Nyaa
 resolved_batches_cache = {}
 nyaa_html_cache = {}
 FEED_ENTRIES = None
@@ -192,7 +189,6 @@ def resolve_single_episode(arc_name, ep_num, max_retries=2):
 def get_torrent_data(nyaa_url, expected_ep_num, expected_crc=None, max_retries=3):
     headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'}
     
-    # 1. Extract Nyaa ID from URL and format the .torrent download link
     match = re.search(r'(?:/view/|download/)(\d+)', nyaa_url)
     if not match:
         return None, None, None, None
@@ -202,7 +198,6 @@ def get_torrent_data(nyaa_url, expected_ep_num, expected_crc=None, max_retries=3
 
     torrent_bytes = None
     
-    # 2. Download and cache the .torrent file
     if download_url in nyaa_html_cache:
         torrent_bytes = nyaa_html_cache[download_url]
     else:
@@ -223,7 +218,6 @@ def get_torrent_data(nyaa_url, expected_ep_num, expected_crc=None, max_retries=3
     if not torrent_bytes:
         return None, None, None, None
 
-    # 3. Parse Bencode and generate the InfoHash directly from the file
     try:
         torrent_data = bencodepy.decode(torrent_bytes)
         info = torrent_data[b'info']
@@ -238,15 +232,14 @@ def get_torrent_data(nyaa_url, expected_ep_num, expected_crc=None, max_retries=3
     whole, _, frac = str(expected_ep_num).partition(".")
     ep_padded = whole.zfill(2) + ("." + frac if frac else "")
 
-    # 4. Extract video files AND their TRUE index mapped to the .torrent
-    video_files = [] # Stored as tuples: (true_index, filename, size_bytes)
+    video_files = []
 
-    if b'files' in info: # Multi-file torrent
+    if b'files' in info:
         for idx, f in enumerate(info[b'files']):
             fname = f[b'path'][-1].decode('utf-8', errors='ignore')
             if ".mkv" in fname.lower() or ".mp4" in fname.lower():
                 video_files.append((idx, fname, f.get(b'length', 0)))
-    else: # Single-file torrent
+    else:
         fname = info[b'name'].decode('utf-8', errors='ignore')
         if ".mkv" in fname.lower() or ".mp4" in fname.lower():
             video_files.append((0, fname, info.get(b'length', 0)))
@@ -256,7 +249,6 @@ def get_torrent_data(nyaa_url, expected_ep_num, expected_crc=None, max_retries=3
 
     matched = False
 
-    # --- STRICT CRC MATCHING ---
     if expected_crc and expected_crc not in ["Unknown", "00000000"]:
         for true_idx, vf, vsize in video_files:
             if expected_crc.upper() in vf.upper() or expected_crc.lower() in vf.lower():
@@ -269,7 +261,6 @@ def get_torrent_data(nyaa_url, expected_ep_num, expected_crc=None, max_retries=3
         if not matched:
             return None, None, None, None
 
-    # --- FALLBACK: Episode Number Matching (Only if no CRC provided) ---
     if not matched:
         if len(video_files) == 1:
             torrent_filename = video_files[0][1]
@@ -285,7 +276,6 @@ def get_torrent_data(nyaa_url, expected_ep_num, expected_crc=None, max_retries=3
                     matched = True
                     break
 
-    # --- FINAL FALLBACK: Index ---
     if not matched:
         # Sort by name to guess the episode, but keep each file's true index.
         sorted_by_name = sorted(video_files, key=lambda x: x[1])
@@ -301,7 +291,6 @@ def get_torrent_data(nyaa_url, expected_ep_num, expected_crc=None, max_retries=3
 
     return info_hash, torrent_filename, file_idx, video_size
 
-# Last episode number seen per arc (used for fallback numbering)
 LAST_EPISODE_CACHE = {}
 
 def episode_token(raw):
@@ -316,19 +305,16 @@ def get_expected_filename(ep_name, arc_name):
     if arc_name not in LAST_EPISODE_CACHE:
         LAST_EPISODE_CACHE[arc_name] = 0
 
-    # --- Custom Override for Alternate / G-8 Episodes ---
     if "Alternate" in ep_name_str or "(G8)" in ep_name_str:
         match = re.search(r'\b(\d{1,3})\b', ep_name_str)
         if match:
             ep_num = int(match.group(1)) + 1
         else:
-            # Fallback: Last known episode + 1
             ep_num = LAST_EPISODE_CACHE[arc_name] + 1
             
         LAST_EPISODE_CACHE[arc_name] = ep_num
         return f"{prefix}_{episode_token(ep_num)}.json"
 
-    # --- Standard extraction for regular episodes ---
     match = re.search(r'(\d+(?:\.\d+)?)\s*$', ep_name_str)
     if not match:
         match = re.search(r'\b(\d{1,3}(?:\.\d+)?)\b', ep_name_str)
@@ -343,7 +329,6 @@ def get_expected_filename(ep_name, arc_name):
     return f"{prefix}_{ep_num}.json"
 
 def get_alternate_base_filename(ep_name, arc_name):
-    # 'Skypiea 25 (G8)' -> SK_25.json (append as an extra stream, no new episode)
     prefix = PREFIX_MAP.get(arc_name, arc_name[:2].upper())
     match = re.search(r'\b(\d{1,3})\b', str(ep_name))
     base = match.group(1) if match else LAST_EPISODE_CACHE.get(arc_name, 1)
@@ -357,10 +342,8 @@ def _local(tag):
     return tag.rsplit("}", 1)[-1]
 
 
-# "[One Pace][431-432] Post-Enies Lobby 01 [1080p][C408DA06].mkv" -> "Post-Enies Lobby 01"
 _FEED_FILENAME = re.compile(r'^\[One Pace\]\s*(?:\[[^\]]*\]\s*)?(.*?)\s*(?:\[[^\]]*\]\s*)*\.mkv$', re.I)
 _FEED_EPISODE = re.compile(r'^(.*?)\s+(\d{1,3})(?:\s*-\s*(\d{1,3}))?$')
-# A batch is a folder: no .mkv, no episode number, just the arc and its chapters.
 _FEED_BATCH = re.compile(r'^\[One Pace\]\s*\[([\d\s,.\-]+)\]\s*(.+?)\s*(?:\[[^\]]*\]\s*)*$')
 _FEED_EXTENDED = re.compile(r'\s*-?\s*extended(\s+cut)?\s*$', re.I)
 _CRC_IN_NAME = re.compile(r'\[([0-9A-Fa-f]{8})\]\.(?:mkv|mp4)$', re.I)
@@ -442,8 +425,6 @@ def load_release_feed(max_retries=2):
                 print(f"  [!] Release feed returned no usable entries: {url}")
                 break
             except Exception as e:
-                # A Cloudflare challenge answers 403 with these headers; the ray id
-                # is what a site operator can look up in their security events.
                 marks = ""
                 resp = getattr(e, "response", None)
                 if resp is not None:
@@ -524,8 +505,7 @@ def resolve_from_website(arc_name, ep_num_raw, max_retries=2):
     today = datetime.datetime.now().date()
     found_streams = []
     for arc, ep_start, ep_end, view_url, is_extended, released in entries:
-        # A bare substring lets "enies lobby" match "post-enies lobby"; anchoring
-        # both ends, with the hyphen counted as part of the name, cannot.
+        # Anchor both ends, or "enies lobby" matches "post-enies lobby".
         if not any(re.search(r'(?:^|[^a-z0-9-])' + re.escape(c) + r'$', arc)
                    for c in clean_names):
             continue
@@ -601,7 +581,6 @@ def main():
                 val = sheet.cell(row=row, column=l_col).value
                 if val:
                     if isinstance(val, datetime.time) or isinstance(val, datetime.datetime):
-                        # A stray hour next to real minutes is a sheet typo; a bare hour is genuine.
                         total = val.minute * 60 + val.second
                         if val.minute == 0:
                             total += val.hour * 3600
@@ -631,7 +610,6 @@ def main():
                         target = f"BATCH_SEARCH:{target_sheet}:{val}"
                     elif val.isdigit() and 6 <= len(val) <= 8:
                         target = f"https://nyaa.si/view/{val}"
-                    # Raw 40-character infohash
                     elif re.match(r'^[A-Fa-f0-9]{40}$', val):
                         target = f"https://nyaa.si/?q={val}"
                         
@@ -639,10 +617,7 @@ def main():
                     if target not in row_urls:
                         row_urls.append(target)
 
-            # --- SMART FAILSAFE: Prevent guessing unreleased episodes ---
             if not row_urls:
-                # Unreleased episodes have no video length. 
-                # If it HAS a length but no link, it's a typo (like SK_14), so we hunt for it!
                 has_valid_length = any(l and str(l).strip() and "TBA" not in str(l).upper() for l in row_lengths)
                 if has_valid_length:
                     row_urls.append(f"BATCH_SEARCH:{target_sheet}:Unknown")
@@ -667,10 +642,8 @@ def main():
         filepath = os.path.join(output_dir, filename)
         ep_num_raw = filename.split('_')[-1].replace('.json', '')
         
-        # --- PRE-CHECK: does the website have a fresh release? ---
         website_streams = resolve_from_website(arc_name, ep_num_raw)
 
-        # Skip ONLY if tracker matches AND there is NO fresh website release overriding it
         if not website_streams and tracker_data.get(filename) == nyaa_urls and os.path.exists(filepath):
             print(f"  [~] Skipped {filename} (Already up-to-date)")
             continue
@@ -680,14 +653,11 @@ def main():
         streams = []
         resolved_urls = []
 
-        # Extract lengths from the spreadsheet (Standard is usually index 0, Extended is index 1)
         spreadsheet_lengths = list(episode_lengths.get(filename, {}).values())
 
-        # --- STREAM SLOTS (Prevents Old vs New Duplicates) ---
         has_standard = False
         has_extended = False
 
-        # --- PHASE 0: OFFICIAL WEBSITE OVERRIDE ---
         for web_stream in website_streams:
             web_info_hash, web_filename, web_file_idx, web_video_size = get_torrent_data(web_stream["url"], ep_num_raw, expected_crc=None)
             if web_info_hash:
@@ -710,17 +680,14 @@ def main():
                     "fileIdx": web_file_idx
                 })
                 
-                # Lock the slot
                 if is_ext: has_extended = True
                 else: has_standard = True
 
-        # --- PHASES 1-3: SPREADSHEET CRCs & EXTENDED CUTS ---
         for idx, url in enumerate(nyaa_urls):
             # idx 0 = Standard, idx 1 = Extended; alternates (G-8) are extra streams
             is_alt = url in alt_urls
             is_extended_col = (idx == 1) and not is_alt
 
-            # If the website already filled the slot we are looking at, skip! (alternates never do)
             if not is_alt:
                 if is_extended_col and has_extended:
                     print("  [⚡] Skipping outdated Spreadsheet Extended Cut (already got fresh one).")
@@ -739,7 +706,6 @@ def main():
                 parts = actual_url.split(":")
                 expected_crc = parts[2] if len(parts) > 2 else None
 
-            # --- PHASE 1: Handle raw InfoHash queries from the spreadsheet ---
             if "nyaa.si/?q=" in actual_url:
                 match = re.search(r'\?q=([a-fA-F0-9]{40})', actual_url)
                 if match:
@@ -748,20 +714,17 @@ def main():
                     resolved = resolve_nyaa_url(hash_val)
                     actual_url = resolved if resolved else f"BATCH_SEARCH:{arc_name}:Unknown"
             
-            # --- PHASE 2: Test Direct URLs (If it's not a batch search) ---
             if not actual_url.startswith("BATCH_SEARCH:"):
                 info_hash, torrent_filename, file_idx, video_size = get_torrent_data(actual_url, ep_num_raw, expected_crc=None)
                 if not info_hash:
                     print(f"  [⏳] Direct link failed. Triggering Fallback...")
                     actual_url = f"BATCH_SEARCH:{arc_name}:Unknown"
             
-            # --- PHASE 3: The Ultimate Fallback Chain ---
             if actual_url.startswith("BATCH_SEARCH:"):
                 parts = actual_url.split(":")
                 arc_name = parts[1]
                 expected_crc = parts[2] if len(parts) > 2 else None
                 
-                # TIER 1: ALWAYS TRY THE OFFICIAL ARC BATCH FIRST
                 if not info_hash:
                     candidates = resolved_batches_cache.get(arc_name)
                     if candidates is None:
@@ -771,7 +734,6 @@ def main():
                             print(f"  [✅] {len(candidates)} batch candidate(s) for {arc_name}")
                             time.sleep(random.uniform(1, 2))
 
-                    # A real CRC matches in one batch or none; without one, only the first.
                     strict = bool(expected_crc) and expected_crc not in ["Unknown", "00000000"]
                     for batch_url in candidates:
                         info_hash, torrent_filename, file_idx, video_size = get_torrent_data(batch_url, ep_num_raw, expected_crc)
@@ -780,7 +742,6 @@ def main():
                         if info_hash or not strict:
                             break
                 
-                # TIER 2: TRY PRECISE CRC SEARCH (If missing from batch)
                 if not info_hash and expected_crc and expected_crc not in ["Unknown", "00000000"]:
                     print(f"  [🔎] Not in batch. Resolving CRC directly: {expected_crc}...")
                     crc_url = resolve_nyaa_url(expected_crc)
@@ -788,7 +749,6 @@ def main():
                         info_hash, torrent_filename, file_idx, video_size = get_torrent_data(crc_url, ep_num_raw, expected_crc)
                         if info_hash: time.sleep(random.uniform(1, 2))
                             
-                # TIER 3: SINGLE EPISODE SEARCH (Final Fallback)
                 if not info_hash:
                     print(f"  [⏳] CRC missed. Hunting for Single Episode: {arc_name} {ep_num_raw}...")
                     sing_url = resolve_single_episode(arc_name, ep_num_raw)
@@ -812,12 +772,10 @@ def main():
                 })
                 resolved_urls.append(url)
                 
-                # Lock the slot (alternates don't occupy standard/extended)
                 if not is_alt:
                     if is_extended_col: has_extended = True
                     else: has_standard = True
                 
-                # Check if the .torrent download URL is in the cache before sleeping
                 match = re.search(r'(?:/view/|download/)(\d+)', actual_url)
                 if match:
                     dl_url = f"https://nyaa.si/download/{match.group(1)}.torrent"
@@ -891,7 +849,6 @@ def sheet_arc_keys():
             names = feed_arc_names(sheet_name)
             key = names[min(index, len(names) - 1)]
             held = out.get(key)
-            # Same arc spelled two ways: keep the tab spelling, it gets printed.
             if held is None or (held.islower() and not sheet_name.islower()
                                 and PREFIX_MAP[held] == PREFIX_MAP[sheet_name]):
                 out[key] = sheet_name
@@ -946,8 +903,6 @@ def report_batches_ahead_of_sheet(files_to_process):
     arcs = sheet_arc_keys()
     cutoff = datetime.datetime.now().date() - datetime.timedelta(days=RELEASE_WINDOW_DAYS)
 
-    # An arc ships a standard and an extended batch that share most of their
-    # files, so they are one release to report, not two.
     by_arc = {}
     for arc, chapters, view_url, _extended, released in batches:
         if released < cutoff:
