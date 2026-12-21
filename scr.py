@@ -46,6 +46,7 @@ resolved_batches_cache = {}
 nyaa_html_cache = {}
 FEED_ENTRIES = None
 FEED_BATCHES = None
+FEED_STATUS = None
 FEED_FETCH_TRIED = False
 
 def download_excel_file(url, filename, max_retries=3):
@@ -138,12 +139,16 @@ def nyaa_batch_search(clean_name, max_retries=3):
 def batch_candidates(arc_name):
     """Every batch that could hold an arc's files, best first. The feed leads: it
     is already fetched, uploader-scoped, and lists an extended cut as its own
-    torrent, which the open search scores the same as the standard one."""
+    torrent, which the open search scores the same as the standard one.
+
+    A superseded torrent sinks to the back rather than dropping out, so a CRC
+    only the old one still holds keeps resolving."""
     search_name = ALIASES.get(arc_name, arc_name)
     clean_name = search_name.replace("The Adventures of ", "").replace("The Trials of ", "").strip()
 
+    stale = feed_status()["urls"]
     from_feed = sorted((b for b in load_release_batches() if b[0] == clean_name.lower()),
-                       key=lambda b: b[4], reverse=True)
+                       key=lambda b: (b[2] in stale, -b[4].toordinal()))
 
     out = []
     for url in [b[2] for b in from_feed] + nyaa_batch_search(clean_name):
@@ -351,16 +356,21 @@ _CRC_IN_NAME = re.compile(r'\[([0-9A-Fa-f]{8})\]\.(?:mkv|mp4)$', re.I)
 
 def parse_release_feed(xml_text):
     """
-    (episodes, batches) from an RSS feed, as
-    [(arc, ep_start, ep_end, view_url, is_extended, released)] and
-    [(arc, chapters, view_url, is_extended, released)].
+    (episodes, batches, status) from an RSS feed, as
+    [(arc, ep_start, ep_end, view_url, is_extended, released, info_hash)],
+    [(arc, chapters, view_url, is_extended, released)] and
+    {"hashes": superseded infoHashes, "urls": their view urls, "tagged": bool}.
 
     Handles both shapes: onepace.net titles an item "Wano 61", marks the cut in a
     <category> and puts the view url in <link>; nyaa titles it with the whole
     filename and puts the view url in <guid>. Element names are matched without
     their namespace because onepace.net puts core RSS elements in a default one.
+
+    Superseded items are collected before anything is parsed, so a torrent we
+    serve is still recognised when its title fits neither shape.
     """
     entries, batches = [], []
+    status = {"hashes": set(), "urls": set(), "tagged": False}
     for item in (e for e in ET.fromstring(xml_text).iter() if _local(e.tag) == "item"):
         fields, categories = {}, []
         for child in item:
@@ -373,6 +383,15 @@ def parse_release_feed(xml_text):
         title = fields.get("title", "")
         view_url = next((v for v in (fields.get("link", ""), fields.get("guid", ""))
                          if "nyaa.si/view/" in v), "")
+        info_hash = (fields.get("infoHash") or "").strip().lower()
+
+        if any(c.strip().lower() == "outdated" for c in categories):
+            status["tagged"] = True
+            if info_hash:
+                status["hashes"].add(info_hash)
+            if view_url:
+                status["urls"].add(view_url)
+
         if not title or not view_url:
             continue
 
@@ -393,7 +412,7 @@ def parse_release_feed(xml_text):
         if numbered:
             entries.append((numbered.group(1).strip().lower(), int(numbered.group(2)),
                             int(numbered.group(3) or numbered.group(2)),
-                            view_url, is_extended, released))
+                            view_url, is_extended, released, info_hash))
             continue
 
         as_batch = _FEED_BATCH.match(title)
@@ -401,12 +420,12 @@ def parse_release_feed(xml_text):
             arc = _FEED_EXTENDED.sub('', as_batch.group(2).strip()).strip().lower()
             batches.append((arc, as_batch.group(1).strip(),
                             view_url, is_extended, released))
-    return entries, batches
+    return entries, batches, status
 
 
 def load_release_feed(max_retries=2):
     """First feed that answers, fetched once per run whether it works or not."""
-    global FEED_ENTRIES, FEED_BATCHES, FEED_FETCH_TRIED
+    global FEED_ENTRIES, FEED_BATCHES, FEED_STATUS, FEED_FETCH_TRIED
     if FEED_FETCH_TRIED:
         return FEED_ENTRIES or []
     FEED_FETCH_TRIED = True
@@ -416,11 +435,14 @@ def load_release_feed(max_retries=2):
             try:
                 response = requests.get(url, headers={'User-Agent': 'Mozilla/5.0'}, timeout=15)
                 response.raise_for_status()
-                entries, found_batches = parse_release_feed(response.text)
+                entries, found_batches, status = parse_release_feed(response.text)
                 if entries:
-                    FEED_ENTRIES, FEED_BATCHES = entries, found_batches
+                    FEED_ENTRIES, FEED_BATCHES, FEED_STATUS = entries, found_batches, status
                     extra = f", {len(found_batches)} batch(es)" if found_batches else ""
                     print(f"  [+] Release feed: {len(entries)} entries{extra} from {url.split('/')[2]}")
+                    if not status["tagged"]:
+                        print("  [!] This feed does not tag superseded releases"
+                              " - re-release checks are OFF.")
                     return FEED_ENTRIES
                 print(f"  [!] Release feed returned no usable entries: {url}")
                 break
@@ -438,6 +460,7 @@ def load_release_feed(max_retries=2):
 
     print("  [!] No release feed reachable - fresh-release overrides are OFF.")
     FEED_ENTRIES, FEED_BATCHES = [], []
+    FEED_STATUS = {"hashes": set(), "urls": set(), "tagged": False}
     return FEED_ENTRIES
 
 
@@ -445,6 +468,27 @@ def load_release_batches():
     """Arc batch folders, from the same fetch load_release_feed() does."""
     load_release_feed()
     return FEED_BATCHES or []
+
+
+def feed_status():
+    """Superseded releases, from the same fetch load_release_feed() does. Only
+    onepace.net tags them, so the nyaa fallback leaves every set empty."""
+    load_release_feed()
+    return FEED_STATUS or {"hashes": set(), "urls": set(), "tagged": False}
+
+
+def serves_outdated(path):
+    """Whether a stream file still points at a torrent the feed has superseded."""
+    stale = feed_status()["hashes"]
+    if not stale:
+        return False
+    try:
+        with open(path, encoding='utf-8') as f:
+            served = {(s.get("infoHash") or "").lower()
+                      for s in json.load(f).get("streams", [])}
+    except (json.JSONDecodeError, OSError):
+        return False
+    return bool(served & stale)
 
 
 def torrent_video_names(nyaa_url, max_retries=2):
@@ -503,8 +547,11 @@ def resolve_from_website(arc_name, ep_num_raw, max_retries=2):
         return []
 
     today = datetime.datetime.now().date()
+    stale = feed_status()["urls"]
     found_streams = []
-    for arc, ep_start, ep_end, view_url, is_extended, released in entries:
+    for arc, ep_start, ep_end, view_url, is_extended, released, _hash in entries:
+        if view_url in stale:
+            continue
         # Anchor both ends, or "enies lobby" matches "post-enies lobby".
         if not any(re.search(r'(?:^|[^a-z0-9-])' + re.escape(c) + r'$', arc)
                    for c in clean_names):
@@ -644,7 +691,8 @@ def main():
         
         website_streams = resolve_from_website(arc_name, ep_num_raw)
 
-        if not website_streams and tracker_data.get(filename) == nyaa_urls and os.path.exists(filepath):
+        if (not website_streams and tracker_data.get(filename) == nyaa_urls
+                and os.path.exists(filepath) and not serves_outdated(filepath)):
             print(f"  [~] Skipped {filename} (Already up-to-date)")
             continue
             
@@ -807,15 +855,23 @@ def main():
                         streams[i] = rebuilt
 
             data = {"streams": streams}
-            with open(filepath, 'w', encoding='utf-8') as f:
-                json.dump(data, f, indent=2, ensure_ascii=False)
-            
+            try:
+                with open(filepath, encoding='utf-8') as f:
+                    unchanged = json.load(f) == data
+            except (json.JSONDecodeError, OSError):
+                unchanged = False
+
             tracker_data[filename] = resolved_urls
             save_tracker(tracker_data)
-            
-            print(f"  [+] Saved {filename}")
-            new_files_count += 1
-            updated_files_list.append(filename) 
+
+            if unchanged:
+                print(f"  [=] {filename} unchanged")
+            else:
+                with open(filepath, 'w', encoding='utf-8') as f:
+                    json.dump(data, f, indent=2, ensure_ascii=False)
+                print(f"  [+] Saved {filename}")
+                new_files_count += 1
+                updated_files_list.append(filename)
             
         else:
             print(f"  [-] Failed to get any infoHashes for {filename}")
@@ -940,22 +996,24 @@ def report_batches_ahead_of_sheet(files_to_process):
         print()
 
 
-def feed_release_served(path, view_url, ep):
+def feed_release_served(path, info_hash):
     """Whether we already serve the feed torrent. Unsure counts as served, so a
-    fetch failure stays quiet instead of reporting every episode."""
-    info_hash, _fn, _idx, _size = get_torrent_data(view_url, str(ep), expected_crc=None)
+    feed that omits the hash stays quiet instead of reporting every episode."""
     if not info_hash:
         return True
     try:
         with open(path, encoding='utf-8') as f:
-            served = {s.get("infoHash") for s in json.load(f).get("streams", [])}
+            served = {(s.get("infoHash") or "").lower()
+                      for s in json.load(f).get("streams", [])}
     except (json.JSONDecodeError, OSError):
         return True
     return info_hash in served
 
 
 def report_feed_ahead_of_sheet(files_to_process):
-    """Fresh releases the spreadsheet has not caught up on yet."""
+    """Fresh releases the spreadsheet has not caught up on yet, and torrents the
+    feed has since superseded. The second half ignores the release window: a
+    re-release is usually tagged long after its own pubDate."""
     entries = load_release_feed()
     if not entries:
         return
@@ -963,8 +1021,8 @@ def report_feed_ahead_of_sheet(files_to_process):
     sheet_by_arc = sheet_arc_keys()
 
     cutoff = datetime.datetime.now().date() - datetime.timedelta(days=RELEASE_WINDOW_DAYS)
-    behind, unknown_arcs = set(), {}
-    for arc, ep_start, ep_end, view_url, _extended, released in entries:
+    behind, unknown_arcs, flagged = set(), {}, set()
+    for arc, ep_start, ep_end, view_url, _extended, released, info_hash in entries:
         if released < cutoff:
             continue
         sheet_name = sheet_by_arc.get(arc)
@@ -975,8 +1033,12 @@ def report_feed_ahead_of_sheet(files_to_process):
             fname = f"{PREFIX_MAP[sheet_name]}_{ep}.json"
             path = os.path.join("stream", fname)
             if os.path.exists(path):
-                if not feed_release_served(path, view_url, ep):
+                if serves_outdated(path):
+                    behind.add((sheet_name, ep, released, "we serve a superseded torrent"))
+                    flagged.add(fname)
+                elif not feed_release_served(path, info_hash):
                     behind.add((sheet_name, ep, released, "released again, we serve the old file"))
+                    flagged.add(fname)
                 continue
             why = ("no row in the sheet" if fname not in files_to_process
                    else "sheet row has no link and no length")
@@ -987,14 +1049,35 @@ def report_feed_ahead_of_sheet(files_to_process):
     if unknown_arcs:
         print()
 
-    if not behind:
+    if behind:
+        print("  [!] In the feed but not picked up:")
+        for sheet_name, ep, released, why in sorted(behind):
+            print(f"      {sheet_name} {ep}  released {released}  --  {why}")
+        if any(why.endswith("no row in the sheet") or why.endswith("no link and no length")
+               for *_, why in behind):
+            print("      Rerun once the spreadsheet is updated.")
+        print()
+
+    report_superseded_streams(flagged)
+
+
+def report_superseded_streams(skip):
+    """Stream files still on a torrent the feed has superseded, whatever its arc
+    or age. A rerun fixes the ones a current torrent still holds; the rest need
+    a new CRC in the spreadsheet."""
+    if not feed_status()["hashes"]:
         return
 
-    print("  [!] In the feed but not picked up:")
-    for sheet_name, ep, released, why in sorted(behind):
-        print(f"      {sheet_name} {ep}  released {released}  --  {why}")
-    if any(why != "released again, we serve the old file" for *_, why in behind):
-        print("      Rerun once the spreadsheet is updated.")
+    stuck = sorted(f for f in os.listdir("stream")
+                   if f.endswith(".json") and f not in skip
+                   and serves_outdated(os.path.join("stream", f)))
+    if not stuck:
+        return
+
+    print("  [!] Still served from a superseded torrent:")
+    for fname in stuck:
+        print(f"      {fname}")
+    print("      Rerun first; if it stays listed the file is only in the old torrent.")
     print()
 
 
