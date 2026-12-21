@@ -1440,5 +1440,9 @@
   ],
   "WA_63.json": [
     "BATCH_SEARCH:Wano:45539BC1"
+  ],
+  "EH_23.json": [
+    "BATCH_SEARCH:Egghead:A2AF36C9",
+    "BATCH_SEARCH:Egghead:8CDE785C"
   ]
 }
