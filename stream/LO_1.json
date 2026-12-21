@@ -1,13 +1,12 @@
 {
   "streams": [
     {
-      "infoHash": "56394b38bb28af24b63b4b173a15f2a0ba38542f",
+      "infoHash": "32ee8ada81131b41334f399b450d0f6516a38ed6",
       "filename": "[One Pace][96-97] Loguetown 01 [1080p][ED297337].mkv",
-      "releaseName": "One.Pace.S07E01.Loguetown.1080p.FHD.H265.10bit.AAC.2.0.JPN.ENG.GER-OnePace.mkv",
       "length": "28:48",
       "duration": 1728,
       "videoSize": 894579716,
-      "fileIdx": 1
+      "fileIdx": 0
     },
     {
       "infoHash": "7fb8fb225e85d86124fa1069ffc043b17337051f",
