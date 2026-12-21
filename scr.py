@@ -1071,19 +1071,26 @@ def report_feed_ahead_of_sheet(files_to_process):
 def report_superseded_streams(skip):
     """Stream files still on a torrent the feed has superseded, whatever its arc
     or age. A rerun fixes the ones a current torrent still holds; the rest need
-    a new CRC in the spreadsheet."""
+    a new CRC in the spreadsheet. Walks the other paces' folders too, so the
+    sweep sees everything served rather than the main arcs alone."""
     if not feed_status()["hashes"]:
         return
 
-    stuck = sorted(f for f in os.listdir("stream")
-                   if f.endswith(".json") and f not in skip
-                   and serves_outdated(os.path.join("stream", f)))
+    stuck = []
+    for root, _dirs, files in os.walk("stream"):
+        for fname in files:
+            if not fname.endswith(".json"):
+                continue
+            path = os.path.join(root, fname)
+            shown = os.path.relpath(path, "stream").replace(os.sep, "/")
+            if shown not in skip and serves_outdated(path):
+                stuck.append(shown)
     if not stuck:
         return
 
     print("  [!] Still served from a superseded torrent:")
-    for fname in stuck:
-        print(f"      {fname}")
+    for shown in sorted(stuck):
+        print(f"      {shown}")
     print("      Rerun first; if it stays listed the file is only in the old torrent.")
     print()
 
