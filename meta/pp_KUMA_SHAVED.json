@@ -17,33 +17,11 @@
                 "season": 1,
                 "episode": 1,
                 "id": "pp_COMPLETE_KUMA_SHAVED1",
-                "title": "WATCH One Pace [01 to 22]!",
+                "title": "WATCH One Pace [01 to 23]!",
                 "thumbnail": "https://cdn.jsdelivr.net/gh/6ip/onepace-assets-prm@main/public/thumbnails/COMPLETE.jpg",
-                "description": "Egghead episodes 01 to 22 are in One Pace. Watch them there first, then come back here and continue with episode 04, `Kuma Cut 1131`",
-                "overview": "Egghead episodes 01 to 22 are in One Pace. Watch them there first, then come back here and continue with episode 04, `Kuma Cut 1131`",
+                "description": "Egghead episodes 01 to 23 are in One Pace. Watch them there first, then come back here and continue with episode 06, `Kuma Cut 1133`",
+                "overview": "Egghead episodes 01 to 23 are in One Pace. Watch them there first, then come back here and continue with episode 06, `Kuma Cut 1133`",
                 "seasonPoster": "https://cdn.jsdelivr.net/gh/6ip/onepace-assets-prm@main/public/poster-s/poster-s33.jpg"
-            },
-            {
-                "season": 1,
-                "episode": 4,
-                "id": "pp_KUMA_SHAVED_4",
-                "title": "Kuma Cut 1131",
-                "thumbnail": "https://image.tmdb.org/t/p/w780/oILW8VJ7aTgMdfb3D4kjMcfVCx.jpg",
-                "released": "2025-10-20T14:15:00.000Z",
-                "firstAired": "2025-10-20T14:15:00.000Z",
-                "runtime": "23",
-                "rating": "9.1"
-            },
-            {
-                "season": 1,
-                "episode": 5,
-                "id": "pp_KUMA_SHAVED_5",
-                "title": "Kuma Cut 1132",
-                "thumbnail": "https://image.tmdb.org/t/p/w780/gxy3COlCp0YRN8QM0mIlV1dAoUI.jpg",
-                "released": "2025-10-20T14:15:00.000Z",
-                "firstAired": "2025-10-20T14:15:00.000Z",
-                "runtime": "23",
-                "rating": "9.4"
             },
             {
                 "season": 1,
