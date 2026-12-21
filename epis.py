@@ -63,6 +63,11 @@ def episode_token(raw):
     return str(int(n)) if n.is_integer() else str(n)
 
 
+def episode_label_title(label):
+    """The cell without its marker: 'Egghead 23 Forward' -> 'Egghead 23'."""
+    return re.sub(r"\s*\bforward\b\s*", " ", str(label), flags=re.I).strip()
+
+
 def parse_episode_label(label):
     """'Egghead 01' -> ('1', False); 'Loguetown 01.5' -> ('1.5', False)."""
     s = str(label).strip()
@@ -302,6 +307,21 @@ def build_season_map(rows, arc_map):
     return prefix_to_season, season_names
 
 
+_SERVED_IDS = None
+
+
+def served_ids():
+    """Ids with a stream file. A 'Forward' row keeps standing in for the next
+    episode until the sheet moves it on, so once scr.py has picked the release up
+    from the feed the row is the only thing still calling it unreleased."""
+    global _SERVED_IDS
+    if _SERVED_IDS is None:
+        _SERVED_IDS = set()
+        for _root, _dirs, files in os.walk(os.path.join(BASE_DIR, "stream")):
+            _SERVED_IDS.update(fn[:-5] for fn in files if fn.endswith(".json"))
+    return _SERVED_IDS
+
+
 def parse_arc_sheet(rows, prefix, season):
     """Build video dicts from one arc tab. A 'Forward' row becomes one 'unreleased' episode."""
     ep_col = header_idx = None
@@ -337,11 +357,13 @@ def parse_arc_sheet(rows, prefix, season):
         if vid_id in seen:
             continue
         seen.add(vid_id)
+        if is_forward and vid_id in served_ids():
+            is_forward = False
         video = {
             "season": season,
             "episode": token,
             "id": vid_id,
-            "title": "Unreleased" if is_forward else str(row[ep_col]).strip(),
+            "title": "Unreleased" if is_forward else episode_label_title(row[ep_col]),
         }
         if not is_forward and release_col is not None and release_col < len(row):
             iso = to_iso_release(row[release_col])

@@ -684,19 +684,26 @@ def main():
         alt_urls = info.get("alt_urls", [])
         arc_name = info["arc"]
         
-        if not nyaa_urls: continue
-            
         filepath = os.path.join(output_dir, filename)
         ep_num_raw = filename.split('_')[-1].replace('.json', '')
-        
+
         website_streams = resolve_from_website(arc_name, ep_num_raw)
+
+        if not nyaa_urls:
+            # one video file only; a batch needs the sheet's CRC
+            website_streams = [w for w in website_streams
+                               if len(torrent_video_names(w["url"])) == 1]
+            if not website_streams:
+                continue
+            print(f"  [🆕] {filename} is in the feed, not in the spreadsheet yet.")
 
         if (not website_streams and tracker_data.get(filename) == nyaa_urls
                 and os.path.exists(filepath) and not serves_outdated(filepath)):
             print(f"  [~] Skipped {filename} (Already up-to-date)")
             continue
             
-        print(f"  [*] Processing {filename} (Found {len(nyaa_urls)} stream(s)!)")
+        print(f"  [*] Processing {filename} "
+              f"(Found {len(nyaa_urls) or len(website_streams)} stream(s)!)")
         
         streams = []
         resolved_urls = []
