@@ -42,7 +42,8 @@
     "Whole Cake Island": "WC", "wholecakeisland": "WC", "wci": "WC",
     "Reverie": "REV", "reverie": "REV",
     "Wano": "WA", "wano": "WA",
-    "Egghead": "EH", "egghead": "EH"
+    "Egghead": "EH", "egghead": "EH",
+    "Elbaph": "EL", "elbaph": "EL"
   },
   "PREFIX_MAP": {
     "RO": "Romance Dawn",
@@ -80,7 +81,8 @@
     "WC": "Whole Cake Island",
     "REV": "Reverie",
     "WA": "Wano",
-    "EH": "Egghead"
+    "EH": "Egghead",
+    "EL": "Elbaph"
   },
   "ALIASES": {
       "Alabasta": "Arabasta",
