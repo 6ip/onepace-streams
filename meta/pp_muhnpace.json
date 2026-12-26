@@ -952,22 +952,11 @@
                 "season": 26,
                 "episode": 1,
                 "id": "pp_COMPLETE_FI1",
-                "title": "WATCH One Pace [01 to 03]!",
-                "description": "Episodes 01 to 03 of this arc are already in One Pace. Watch them there first, then come back here and continue with episode 04.",
-                "overview": "Episodes 01 to 03 of this arc are already in One Pace. Watch them there first, then come back here and continue with episode 04.",
+                "title": "WATCH One Pace [01 to 04]!",
+                "description": "Episodes 01 to 04 of this arc are already in One Pace. Watch them there first, then come back here and continue with episode 05.",
+                "overview": "Episodes 01 to 04 of this arc are already in One Pace. Watch them there first, then come back here and continue with episode 05.",
                 "thumbnail": "https://cdn.jsdelivr.net/gh/6ip/onepace-assets-prm@main/public/thumbnails/COMPLETE.jpg",
                 "seasonPoster": "https://cdn.jsdelivr.net/gh/6ip/onepace-assets-prm@main/public/poster-s/poster-s26.jpg"
-            },
-            {
-                "season": 26,
-                "episode": 4,
-                "id": "MUHN_FI_4",
-                "title": "Arrival at Coral Hill! The Nosebleed and the Devastating Prediction!",
-                "description": "The mermaids of Fishman Island give the Straw Hats a warm welcome, but Sanji is struck with a sudden medical emergency! Luffy and co. take their anemic friend to the Mermaid Cafe to rest, where they are introduced to its soothsaying owner.",
-                "overview": "The mermaids of Fishman Island give the Straw Hats a warm welcome, but Sanji is struck with a sudden medical emergency! Luffy and co. take their anemic friend to the Mermaid Cafe to rest, where they are introduced to its soothsaying owner.",
-                "thumbnail": "https://image.tmdb.org/t/p/w780/aHfOk25lobdFSR0gGItZHuC0tip.jpg",
-                "runtime": "29",
-                "rating": "7.3"
             },
             {
                 "season": 26,
